@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ClipDrop — Shared Text, Images & Docs</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+    header h1 { font-size: 1.35rem; margin: 0; letter-spacing: -0.02em; }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 0.78rem; background: #1e293b; color: var(--accent); padding: 5px 10px; border-radius: 999px; }
+
+    .composer {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 20px;
+    }
+    textarea {
+      width: 100%; min-height: 105px; background: #0f172a; color: var(--text);
+      border: 1px solid #334155; border-radius: 10px; padding: 12px;
+      font-size: 0.98rem; resize: vertical; outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+
+    .dropzone {
+      margin-top: 10px; border: 1.5px dashed #334155; border-radius: 10px;
+      padding: 14px; text-align: center; color: var(--muted); font-size: 0.9rem;
+      cursor: pointer; transition: 0.15s ease;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); color: var(--text); }
+
+    #uploadBox {
+      display: none; margin-top: 12px; background: #0f172a;
+      border: 1px solid #334155; border-radius: 10px; padding: 12px;
+    }
+    .upload-meta { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 6px; gap: 10px; }
+    .progress-track { width: 100%; height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    #uploadFill { width: 0%; height: 100%; background: var(--accent); transition: width 0.12s linear; }
+
+    .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600;
+      font-size: 0.92rem; cursor: pointer; transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.92; }
+    .btn-primary { background: var(--accent); color: #082f49; flex: 1; }
+    .btn-secondary { background: #1e293b; color: var(--text); }
+    .btn-sm { padding: 6px 11px; font-size: 0.82rem; border-radius: 8px; }
+    .btn-copy { background: var(--green); color: #052e16; }
+    .btn-del { background: transparent; color: var(--muted); border: 1px solid #334155; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid #334155; border-radius: 16px;
+      padding: 20px; max-width: 340px; width: 100%; text-align: center;
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 1.1rem; }
+    .modal p { margin: 0 0 14px; color: var(--muted); font-size: 0.85rem; word-break: break-all; }
+    .modal img { width: 220px; height: 220px; border-radius: 12px; background: #fff; padding: 8px; }
+
+    #toast {
+      position: fixed; bottom: 18px; right: 18px; background: #1e293b;
+      border: 1px solid var(--accent); color: var(--text); padding: 10px 14px;
+      border-radius: 10px; font-size: 0.88rem; display: none; z-index: 50;
+    }
+
+    .feed { display: flex; flex-direction: column; gap: 12px; }
+    .item {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .item-head {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; margin-bottom: 10px; font-size: 0.8rem; color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .clip-text {
+      white-space: pre-wrap; word-break: break-word; background: #0f172a;
+      padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; margin: 0;
+    }
+    .clip-img {
+      max-width: 100%; max-height: 360px; border-radius: 8px;
+      display: block; border: 1px solid #334155;
+    }
+    .file-box {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #0f172a; padding: 10px 12px; border-radius: 8px; gap: 10px;
+    }
+    .file-name { font-weight: 600; word-break: break-all; }
+    .file-meta { font-size: 0.8rem; color: var(--muted); }
+    a.dl {
+      text-decoration: none; background: var(--accent); color: #082f49;
+      padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 0.84rem;
+      white-space: nowrap;
+    }
+    .empty { color: var(--muted); text-align: center; padding: 24px 12px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>ClipDrop</h1>
+      <div class="header-right">
+        <span class="badge">Live Sync</span>
+        <button class="btn-secondary btn-sm" onclick="openQrModal()">Scan QR on Phone</button>
+      </div>
+    </header>
+
+    <div class="composer">
+      <textarea id="textInput" placeholder="Type or paste text here... (Tip: Press Ctrl+V anywhere on this page to paste screenshots or files directly!)"></textarea>
+
+      <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
+        Drop images, PDFs, or docs here — or <strong>tap to choose files</strong>
+        <input id="fileInput" type="file" multiple hidden />
+      </div>
+
+      <div id="uploadBox">
+        <div class="upload-meta">
+          <span id="uploadLabel">Uploading...</span>
+          <span id="uploadStats">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="uploadFill"></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" onclick="sendText()">Send Text</button>
+        <button class="btn-secondary" onclick="pasteFromClipboard()">Paste from Clipboard</button>
+      </div>
+    </div>
+
+    <div id="feed" class="feed"></div>
+  </div>
+
+  <div id="qrModal" class="modal-backdrop" onclick="if(event.target===this)closeQrModal()">
+    <div class="modal">
+      <h2>Connect Your Phone</h2>
+      <p id="qrUrlText">Loading link...</p>
+      <img id="qrImg" alt="Phone connection QR code" />
+      <div style="margin-top: 14px;">
+        <button class="btn-secondary btn-sm" onclick="closeQrModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const feedEl = document.getElementById("feed");
+    const textInput = document.getElementById("textInput");
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+    const toastEl = document.getElementById("toast");
+    const qrModal = document.getElementById("qrModal");
+    let lastSignature = "";
+
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.display = "block";
+      clearTimeout(window._t);
+      window._t = setTimeout(() => { toastEl.style.display = "none"; }, 2600);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    async function openQrModal() {
+      qrModal.classList.add("open");
+      const res = await fetch("/api/qr", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById("qrUrlText").textContent = data.url;
+      document.getElementById("qrImg").src = data.qr_data_uri;
+    }
+
+    function closeQrModal() {
+      qrModal.classList.remove("open");
+    }
+
+    async function sendText() {
+      const text = textInput.value.trim();
+      if (!text) return;
+      const form = new FormData();
+      form.append("text", text);
+      const res = await fetch("/api/text", { method: "POST", body: form });
+      if (res.ok) {
+        textInput.value = "";
+        toast("Text shared!");
+        await loadItems(true);
+      } else {
+        toast(`Failed to send text (HTTP ${res.status})`);
+      }
+    }
+
+    function uploadSingleFile(file, index, total) {
+      return new Promise((resolve, reject) => {
+        const uploadBox = document.getElementById("uploadBox");
+        const uploadLabel = document.getElementById("uploadLabel");
+        const uploadStats = document.getElementById("uploadStats");
+        const uploadFill = document.getElementById("uploadFill");
+
+        uploadBox.style.display = "block";
+        uploadFill.style.width = "0%";
+        uploadLabel.textContent = `Uploading (${index + 1}/${total}): ${file.name || "file"}`;
+        uploadStats.textContent = `0% • 0 B / ${formatBytes(file.size)}`;
+
+        const xhr = new XMLHttpRequest();
+        const startTime = performance.now();
+
+        xhr.upload.onprogress = (e) => {
+          if (!e.lengthComputable) {
+            uploadStats.textContent = `${formatBytes(e.loaded)} sent`;
+            return;
+          }
+          const pct = Math.round((e.loaded / e.total) * 100);
+          const elapsedSec = Math.max((performance.now() - startTime) / 1000, 0.2);
+          const speed = formatBytes(e.loaded / elapsedSec) + "/s";
+          uploadFill.style.width = `${pct}%`;
+          uploadStats.textContent = `${pct}% • ${formatBytes(e.loaded)} / ${formatBytes(e.total)} • ${speed}`;
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            uploadFill.style.width = "100%";
+            resolve(xhr.responseText);
+          } else {
+            reject(new Error(`HTTP ${xhr.status}: ${xhr.responseText}`));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error("Network error"));
+
+        const form = new FormData();
+        form.append("file", file, file.name || "pasted-image.png");
+        xhr.open("POST", "/api/file");
+        xhr.send(form);
+      });
+    }
+
+    async function uploadFiles(files) {
+      if (!files || !files.length) return;
+      const list = Array.from(files);
+      let succeeded = 0;
+
+      for (let i = 0; i < list.length; i++) {
+        try {
+          await uploadSingleFile(list[i], i, list.length);
+          succeeded++;
+        } catch (err) {
+          console.error(err);
+          toast(`Failed: ${list[i].name || "file"} (${err.message})`);
+        }
+      }
+
+      setTimeout(() => {
+        document.getElementById("uploadBox").style.display = "none";
+      }, 1200);
+
+      if (succeeded > 0) {
+        toast(`Uploaded ${succeeded}/${list.length}!`);
+        await loadItems(true);
+      }
+    }
+
+    window.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items || [];
+      const files = [];
+      for (const item of items) {
+        if (item.kind === "file") {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        uploadFiles(files);
+      }
+    });
+
+    async function pasteFromClipboard() {
+      try {
+        if (navigator.clipboard.read) {
+          const clipItems = await navigator.clipboard.read();
+          const files = [];
+          for (const item of clipItems) {
+            const imgType = item.types.find(t => t.startsWith("image/"));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              const ext = imgType.split("/")[1] || "png";
+              files.push(new File([blob], `clipboard.${ext}`, { type: imgType }));
+            } else if (item.types.includes("text/plain")) {
+              const blob = await item.getType("text/plain");
+              textInput.value = await blob.text();
+            }
+          }
+          if (files.length) {
+            await uploadFiles(files);
+            return;
+          }
+          if (textInput.value.trim()) {
+            await sendText();
+            return;
+          }
+        }
+        const txt = await navigator.clipboard.readText();
+        if (txt) {
+          textInput.value = txt;
+          await sendText();
+        }
+      } catch {
+        toast("Tap the box and use system Paste (or Ctrl+V).");
+      }
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      uploadFiles(e.target.files);
+      fileInput.value = "";
+    });
+
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      uploadFiles(e.dataTransfer.files);
+    });
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("Copied text to clipboard!");
+      } catch {
+        toast("Select and copy manually.");
+      }
+    }
+
+    async function copyImage(url) {
+      try {
+        const res = await fetch(url);
+        const blob = await res.blob();
+        await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+        toast("Image copied to clipboard!");
+      } catch {
+        toast("Long-press or right-click image to copy/save.");
+      }
+    }
+
+    async function deleteItem(id) {
+      await fetch(`/api/items/${id}`, { method: "DELETE" });
+      await loadItems(true);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    async function loadItems(force = false) {
+      try {
+        const res = await fetch("/api/items", { cache: "no-store" });
+        if (!res.ok) {
+          feedEl.innerHTML = `<div class="item">Could not load items (HTTP ${res.status}).</div>`;
+          return;
+        }
+        const items = await res.json();
+        const sig = JSON.stringify(items.map(i => i.id));
+        if (!force && sig === lastSignature) return;
+        lastSignature = sig;
+
+        if (!items.length) {
+          feedEl.innerHTML = `<div class="item empty">No items yet. Paste text, drop a file, or upload above.</div>`;
+          return;
+        }
+
+        feedEl.innerHTML = items.map(item => {
+          if (item.kind === "text") {
+            const safe = escapeHtml(item.text);
+            const encoded = encodeURIComponent(item.text);
+            return `
+              <div class="item">
+                <div class="item-head">
+                  <span>Text • ${item.time}</span>
+                  <div class="item-actions">
+                    <button class="btn-sm btn-copy" onclick="copyText(decodeURIComponent('${encoded}'))">Copy</button>
+                    <button class="btn-sm btn-del" onclick="deleteItem('${item.id}')">Delete</button>
+                  </div>
+                </div>
+                <pre class="clip-text">${safe}</pre>
+              </div>`;
+          }
+          if (item.kind === "image") {
+            return `
+              <div class="item">
+                <div class="item-head">
+                  <span>Image • ${escapeHtml(item.filename)} (${item.size}) • ${item.time}</span>
+                  <div class="item-actions">
+                    <button class="btn-sm btn-copy" onclick="copyImage('${item.url}')">Copy Image</button>
+                    <a class="dl" href="${item.url}" download="${escapeHtml(item.filename)}">Download</a>
+                    <button class="btn-sm btn-del" onclick="deleteItem('${item.id}')">Delete</button>
+                  </div>
+                </div>
+                <img class="clip-img" src="${item.url}" alt="${escapeHtml(item.filename)}" />
+              </div>`;
+          }
+          return `
+            <div class="item">
+              <div class="item-head">
+                <span>Document / File • ${item.time}</span>
+                <button class="btn-sm btn-del" onclick="deleteItem('${item.id}')">Delete</button>
+              </div>
+              <div class="file-box">
+                <div>
+                  <div class="file-name">${escapeHtml(item.filename)}</div>
+                  <div class="file-meta">${item.size}</div>
+                </div>
+                <a class="dl" href="${item.url}" download="${escapeHtml(item.filename)}">Download</a>
+              </div>
+            </div>`;
+        }).join("");
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    loadItems(true);
+    setInterval(() => loadItems(false), 2000);
+  </script>
+</body>
+</html>
